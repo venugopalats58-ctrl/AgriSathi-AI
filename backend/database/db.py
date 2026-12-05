@@ -1,38 +1,75 @@
 
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# SQLite database location
-DATABASE_URL = "sqlite:///./agrisathi.db"
 
-# Create database engine
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
+# ==========================================
+# DATABASE CONFIGURATION
+# ==========================================
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "sqlite:///./agrisathi.db"
 )
 
-# Create database session
+# Support PostgreSQL URLs provided by cloud platforms.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgres://",
+        "postgresql://",
+        1
+    )
+
+# SQLite needs a special connection argument.
+connect_args = {}
+
+if DATABASE_URL.startswith("sqlite"):
+    connect_args = {"check_same_thread": False}
+
+
+# ==========================================
+# DATABASE ENGINE
+# ==========================================
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args=connect_args,
+    pool_pre_ping=True
+)
+
+
+# ==========================================
+# DATABASE SESSION
+# ==========================================
+
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
     bind=engine
 )
 
-# Base class for database models
+
 Base = declarative_base()
 
 
-# Database connection dependency
+# ==========================================
+# DATABASE DEPENDENCY
+# ==========================================
+
 def get_db():
     db = SessionLocal()
 
     try:
         yield db
-
     finally:
         db.close()
 
 
-# Create all database tables
+# ==========================================
+# CREATE DATABASE TABLES
+# ==========================================
+
 def create_tables():
     Base.metadata.create_all(bind=engine)

@@ -2,7 +2,7 @@
 import requests
 import streamlit as st
 
-from frontend.api_client import API_BASE_URL
+from api_client import API_BASE_URL
 from api_client import login_farmer, get_dashboard
 
 
