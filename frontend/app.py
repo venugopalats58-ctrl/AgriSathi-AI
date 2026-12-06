@@ -2,8 +2,9 @@
 import streamlit as st
 import requests
 import html
+import re
 
-from api_client import login_farmer, get_dashboard
+from api_client import login_farmer, register_farmer, get_dashboard
 from pages.market_prices import show_market_price_advisor
 from pages.ask_ai import show_ask_ai
 from pages.farm_profile import show_farm_profile
@@ -396,60 +397,228 @@ def show_login():
             """, unsafe_allow_html=True)
 
     st.markdown(
-        '<div class="section-heading">Farmer Login</div>',
+        '<div class="section-heading">Farmer Account</div>',
         unsafe_allow_html=True
     )
 
-    st.write("Login to access your personal farming assistant.")
+    account_option = st.radio(
+        "Choose an option",
+        ["Farmer Login", "Create New Account"],
+        horizontal=True,
+        key="account_option"
+    )
 
-    with st.container(border=True):
+    # ==========================================
+    # EXISTING FARMER LOGIN
+    # ==========================================
 
-        with st.form("login_form"):
+    if account_option == "Farmer Login":
 
-            identifier = st.text_input(
-                "Email or Phone Number",
-                placeholder="Enter your email or phone number"
-            )
+        st.write("Login to access your personal farming assistant.")
 
-            password = st.text_input(
-                "Password",
-                type="password",
-                placeholder="Enter your password"
-            )
+        with st.container(border=True):
 
-            submitted = st.form_submit_button(
-                "Login to AgriSathi AI",
-                use_container_width=True
-            )
+            with st.form("login_form"):
 
-            if submitted:
+                identifier = st.text_input(
+                    "Email or Phone Number",
+                    placeholder="Enter your email or phone number"
+                )
 
-                if not identifier or not password:
-                    st.warning("Please enter your login details.")
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    placeholder="Enter your password"
+                )
 
-                else:
-                    try:
-                        with st.spinner("Logging you in..."):
+                submitted = st.form_submit_button(
+                    "Login to AgriSathi AI",
+                    use_container_width=True
+                )
 
-                            result = login_farmer(
-                                identifier,
-                                password
+                if submitted:
+
+                    if not identifier or not password:
+                        st.warning("Please enter your login details.")
+
+                    else:
+                        try:
+                            with st.spinner("Logging you in..."):
+                                result = login_farmer(identifier, password)
+
+                            st.session_state.token = result["access_token"]
+                            st.session_state.farmer = result["farmer"]
+
+                            st.success("Login successful!")
+                            st.rerun()
+
+                        except requests.exceptions.HTTPError as error:
+                            try:
+                                message = error.response.json().get(
+                                    "detail", "Login failed."
+                                )
+                            except Exception:
+                                message = "Login failed. Please check your details."
+
+                            st.error(f"Login failed: {message}")
+
+                        except requests.exceptions.RequestException:
+                            st.error(
+                                "Cannot connect to AgriSathi AI backend. "
+                                "Please try again later."
                             )
 
-                        st.session_state.token = result["access_token"]
-                        st.session_state.farmer = result["farmer"]
+    # ==========================================
+    # NEW FARMER REGISTRATION
+    # ==========================================
 
-                        st.success("Login successful!")
-                        st.rerun()
+    else:
+
+        st.write(
+            "New to AgriSathi AI? Create your account to get started."
+        )
+
+        with st.container(border=True):
+
+            st.subheader("👨‍🌾 Create Your Farmer Account")
+            st.caption("* Required fields. Enter either an email address or phone number.")
+
+            with st.form("farmer_registration_form", clear_on_submit=False):
+
+                full_name = st.text_input(
+                    "Full Name *",
+                    placeholder="Enter your full name"
+                )
+
+                email = st.text_input(
+                    "Email Address",
+                    placeholder="Enter your email address (optional)"
+                )
+
+                phone = st.text_input(
+                    "Phone Number",
+                    placeholder="Enter your phone number (optional)"
+                )
+
+                password = st.text_input(
+                    "Create Password *",
+                    type="password",
+                    help=(
+                        "At least 8 characters, with one uppercase letter, "
+                        "one lowercase letter and one number."
+                    )
+                )
+
+                confirm_password = st.text_input(
+                    "Confirm Password *",
+                    type="password"
+                )
+
+                preferred_language = st.selectbox(
+                    "Preferred Language",
+                    ["Kannada", "English", "Telugu", "Tamil", "Hindi"]
+                )
+
+                state = st.text_input(
+                    "State",
+                    value="Karnataka"
+                )
+
+                district = st.text_input(
+                    "District",
+                    placeholder="Enter your district"
+                )
+
+                village = st.text_input(
+                    "Village",
+                    placeholder="Enter your village"
+                )
+
+                register_submitted = st.form_submit_button(
+                    "Create Farmer Account",
+                    use_container_width=True
+                )
+
+            if register_submitted:
+
+                clean_name = full_name.strip()
+                clean_email = email.strip()
+                clean_phone = phone.strip()
+                clean_state = state.strip()
+
+                if len(clean_name) < 2:
+                    st.warning("Please enter your full name.")
+
+                elif not clean_email and not clean_phone:
+                    st.warning(
+                        "Please enter either your email address or phone number."
+                    )
+
+                elif not password:
+                    st.warning("Please create a password.")
+
+                elif password != confirm_password:
+                    st.error("Passwords do not match.")
+
+                elif (
+                    len(password) < 8
+                    or not re.search(r"[A-Z]", password)
+                    or not re.search(r"[a-z]", password)
+                    or not re.search(r"[0-9]", password)
+                ):
+                    st.error(
+                        "Password must contain at least 8 characters, "
+                        "one uppercase letter, one lowercase letter and one number."
+                    )
+
+                else:
+
+                    farmer_data = {
+                        "full_name": clean_name,
+                        "email": clean_email or None,
+                        "phone": clean_phone or None,
+                        "password": password,
+                        "preferred_language": preferred_language,
+                        "state": clean_state or "Karnataka",
+                        "district": district.strip() or None,
+                        "village": village.strip() or None
+                    }
+
+                    try:
+                        with st.spinner("Creating your farmer account..."):
+                            result = register_farmer(farmer_data)
+
+                        st.success(
+                            "🎉 Your farmer account has been created successfully!"
+                        )
+
+                        st.write(
+                            f"**Farmer ID:** {result.get('farmer_id', 'Created')}"
+                        )
+                        st.write("**Verification status:** Pending")
+
+                        st.info(
+                            "Your next step is to log in using your registered "
+                            "email or phone number and password. Then open Farm "
+                            "Profile to register your farm and upload land photographs "
+                            "for verification."
+                        )
 
                     except requests.exceptions.HTTPError as error:
-                        st.error(
-                            f"Login failed: HTTP {error.response.status_code}"
-                        )
+                        try:
+                            message = error.response.json().get(
+                                "detail", "Registration failed."
+                            )
+                        except Exception:
+                            message = "Registration failed. Please try again."
+
+                        st.error(f"Registration failed: {message}")
 
                     except requests.exceptions.RequestException:
                         st.error(
-                            "Cannot connect to AgriSathi AI backend."
+                            "Cannot connect to AgriSathi AI backend. "
+                            "Your account has not been confirmed as created. "
+                            "Please try again when the backend is available."
                         )
 
 
